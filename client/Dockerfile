@@ -3,8 +3,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-ARG VITE_API_URL=http://localhost:5000
-ARG VITE_SOCKET_URL=http://localhost:5000
+ARG VITE_API_URL=http://localhost:15000
+ARG VITE_SOCKET_URL=http://localhost:15000
 ARG VITE_AI_URL=http://localhost:8000
 ARG VITE_GOOGLE_MAPS_KEY=
 ENV VITE_API_URL=$VITE_API_URL \

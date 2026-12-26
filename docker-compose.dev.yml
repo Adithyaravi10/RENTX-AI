@@ -15,8 +15,8 @@ services:
       target: build
     command: ['npm', 'run', 'dev', '--', '--host', '--port', '3000']
     environment:
-      VITE_API_URL: ${VITE_API_URL:-http://localhost:5000}
-      VITE_SOCKET_URL: ${VITE_SOCKET_URL:-http://localhost:5000}
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:15000}
+      VITE_SOCKET_URL: ${VITE_SOCKET_URL:-http://localhost:15000}
       VITE_AI_URL: ${VITE_AI_URL:-http://localhost:8000}
       VITE_GOOGLE_MAPS_KEY: ${GOOGLE_MAPS_API_KEY:-}
     volumes:

@@ -16,6 +16,11 @@ env:
   COMPOSE_PROJECT_NAME: rentx-ai
   NODE_VERSION: '20'
   PYTHON_VERSION: '3.11'
+  SERVER_PORT: '15000'
+  CLIENT_URL: http://localhost:3000
+  VITE_API_URL: http://localhost:15000
+  VITE_SOCKET_URL: http://localhost:15000
+  VITE_AI_URL: http://localhost:8000
 
 jobs:
   ci:

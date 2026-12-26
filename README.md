@@ -45,8 +45,8 @@ Production-grade full-stack smart vehicle rental platform with AI assistant, rea
 
 ```
 rentx-ai/
-├── client/          # React frontend (port 3000)
-├── server/          # Express API (port 5000)
+├── client/          # React frontend (host port 3000)
+├── server/          # Express API (container port 5000, host port 15000 in Docker)
 ├── ai-service/      # FastAPI AI microservice (port 8000)
 ├── docker-compose.yml
 ├── docker-compose.dev.yml
@@ -114,6 +114,17 @@ docker compose up -d --build
 ```
 
 Use `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` for development with source bind mounts. The server stores its SQLite database in the named volume `server_data` at `/data/dev.db`.
+
+Docker Compose publishes these host ports:
+
+| Service | URL |
+|---------|-----|
+| Frontend | http://localhost:3000 |
+| Server API | http://localhost:15000 (container port 5000) |
+| AI service | http://localhost:8000 |
+| Redis | localhost:6379 |
+
+The frontend production image embeds browser URLs at build time. The defaults are `VITE_API_URL=http://localhost:15000`, `VITE_SOCKET_URL=http://localhost:15000`, `VITE_AI_URL=http://localhost:8000` and `CLIENT_URL=http://localhost:3000`. The GitHub Actions workflow sets the same values. If you change host ports, set matching values before `docker compose up --build`.
 
 ## 🔑 Demo Credentials
 
