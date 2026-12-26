@@ -58,10 +58,10 @@ services:
     ports:
       - '8000:8000'
     environment:
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
-      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       NODE_INTERNAL_URL: http://server:5000
-      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY}
+      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-}
     depends_on:
       - server
     volumes:
@@ -78,7 +78,7 @@ services:
       VITE_API_URL: http://localhost:5000
       VITE_SOCKET_URL: http://localhost:5000
       VITE_AI_URL: http://localhost:8000
-      VITE_GOOGLE_MAPS_KEY: ${GOOGLE_MAPS_API_KEY}
+      VITE_GOOGLE_MAPS_KEY: ${GOOGLE_MAPS_API_KEY:-}
     depends_on:
       - server
     volumes:
@@ -88,3 +88,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+
