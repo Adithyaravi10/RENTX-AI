@@ -5,16 +5,143 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: devflow-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  COMPOSE_PROJECT_NAME: rentx-ai
+  NODE_VERSION: '20'
+  PYTHON_VERSION: '3.11'
+
 jobs:
-  validate:
+  ci:
+    name: ci
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Install Node.js 20 runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+
+      - name: Install Python 3.11 runtime
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ai-service/requirements.txt
+
+      - name: Install client dependencies
+        working-directory: client
+        run: npm ci
+
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci
+
+      - name: Install Python dependencies
+        working-directory: ai-service
+        run: python -m pip install -r requirements.txt
+
+      - name: Inspect project scripts and dependencies
+        id: detect
+        run: |
+          if node -e "const p=require('./client/package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
+            echo "client_tests=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "client_tests=false" >> "$GITHUB_OUTPUT"
+          fi
+          if node -e "const p=require('./server/package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
+            echo "server_tests=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "server_tests=false" >> "$GITHUB_OUTPUT"
+          fi
+          if find ai-service -path '*/__pycache__' -prune -o -type f \( -name 'test_*.py' -o -name '*_test.py' \) -print | grep -q .; then
+            echo "python_tests=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "python_tests=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "No test script or test files found are reported as skipped, not as passed."
+
+      - name: Build client application
+        working-directory: client
+        run: npm run build
+
+      - name: Build server Prisma client
+        working-directory: server
+        run: |
+          if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+            npm run build
+          else
+            npx prisma generate
+          fi
+
+      - name: Run client tests
+        if: steps.detect.outputs.client_tests == 'true'
+        working-directory: client
+        run: npm test
+
+      - name: Run server tests
+        if: steps.detect.outputs.server_tests == 'true'
+        working-directory: server
+        run: npm test
+
+      - name: Run Python tests
+        if: steps.detect.outputs.python_tests == 'true'
+        working-directory: ai-service
+        run: python -m pytest -q
+
       - name: Validate Docker Compose
+        env:
+          OPENAI_API_KEY: ''
+          GEMINI_API_KEY: ''
+          OPENWEATHER_API_KEY: ''
+          GOOGLE_MAPS_API_KEY: ''
         run: docker compose config --quiet
 
-      - name: Display pipeline status
-        run: echo "RentX AI pipeline validation successful"
+      - name: Build Docker images
+        run: docker compose build
+
+      - name: Write image details for DevFlow
+        run: |
+          set -euo pipefail
+          for image in rentx-ai-server:latest rentx-ai-ai-service:latest rentx-ai-client:latest; do
+            docker image inspect "$image" > /dev/null
+          done
+          PRIMARY="rentx-ai-server:latest"
+          IMAGE_ID=$(docker image inspect "$PRIMARY" --format '{{.Id}}')
+          SIZE=$(docker image inspect "$PRIMARY" --format '{{.Size}}')
+          mkdir -p devflow-image-info
+          {
+            echo "image=${PRIMARY}"
+            echo "registry=local"
+            echo "pushed=false"
+            echo "built=true"
+            echo "image_id=${IMAGE_ID}"
+            echo "size_bytes=${SIZE}"
+            echo "digest="
+            echo "image_server=rentx-ai-server:latest"
+            echo "image_ai_service=rentx-ai-ai-service:latest"
+            echo "image_client=rentx-ai-client:latest"
+          } > devflow-image-info/image.txt
+          cat devflow-image-info/image.txt
+
+      - name: Upload image info artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: devflow-image-info
+          path: devflow-image-info/image.txt
+          if-no-files-found: error
+          retention-days: 14
