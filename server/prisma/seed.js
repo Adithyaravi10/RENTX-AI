@@ -12,93 +12,105 @@ const CHARGING_STATIONS = [
   { name: 'Jio-bp Pulse MG Road', lat: 12.975, lng: 77.6063, slots: 15, available: 10, price: 11 },
 ];
 
-async function main() {
-  console.warn(
-    '⚠️  WARNING: Full seed DELETES all users, vehicles, and bookings. For adding vehicles only, restart the server (auto-seed) instead.'
-  );
-  console.log('🌱 Seeding RentX AI database...');
-
-  await prisma.gPSLog.deleteMany();
-  await prisma.maintenanceLog.deleteMany();
-  await prisma.trip.deleteMany();
-  await prisma.payment.deleteMany();
-  await prisma.booking.deleteMany();
-  await prisma.review.deleteMany();
-  await prisma.notification.deleteMany();
-  await prisma.sOSEvent.deleteMany();
-  await prisma.chargingStation.deleteMany();
-  await prisma.vehicle.deleteMany();
-  await prisma.user.deleteMany();
-
+async function ensureUsers() {
   const hashedPassword = await bcrypt.hash('password123', 12);
+  const created = [];
 
-  await prisma.user.create({
-    data: {
-      name: 'Admin User',
-      email: 'admin@rentx.ai',
-      password: hashedPassword,
-      role: 'ADMIN',
-      phone: '+919876543210',
-      walletBalance: 10000,
-      ecoScore: 500,
-      aadhaarVerified: true,
-    },
+  async function ensureUser(email, data) {
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing) return existing;
+    const user = await prisma.user.create({
+      data: { ...data, email, password: hashedPassword },
+    });
+    created.push(email);
+    return user;
+  }
+
+  const admin = await ensureUser('admin@rentx.ai', {
+    name: 'Admin User',
+    role: 'ADMIN',
+    phone: '+919876543210',
+    walletBalance: 10000,
+    ecoScore: 500,
+    aadhaarVerified: true,
   });
 
-  await prisma.user.create({
-    data: {
-      name: 'Fleet Manager',
-      email: 'fleet@rentx.ai',
-      password: hashedPassword,
-      role: 'FLEET_MANAGER',
-      phone: '+919876543211',
-      walletBalance: 5000,
-    },
+  const fleetManager = await ensureUser('fleet@rentx.ai', {
+    name: 'Fleet Manager',
+    role: 'FLEET_MANAGER',
+    phone: '+919876543211',
+    walletBalance: 5000,
   });
 
   const users = [];
   for (let i = 1; i <= 10; i++) {
-    const user = await prisma.user.create({
-      data: {
-        name: `User ${i}`,
-        email: `user${i}@rentx.ai`,
-        password: hashedPassword,
-        phone: `+9198765432${String(i).padStart(2, '0')}`,
-        walletBalance: Math.floor(Math.random() * 5000) + 500,
-        ecoScore: Math.floor(Math.random() * 300),
-        loyaltyPoints: Math.floor(Math.random() * 200),
-        aadhaarVerified: i % 2 === 0,
-        licenseNumber: `KA01${2020000 + i}`,
-      },
+    const user = await ensureUser(`user${i}@rentx.ai`, {
+      name: `User ${i}`,
+      phone: `+9198765432${String(i).padStart(2, '0')}`,
+      walletBalance: Math.floor(Math.random() * 5000) + 500,
+      ecoScore: Math.floor(Math.random() * 300),
+      loyaltyPoints: Math.floor(Math.random() * 200),
+      aadhaarVerified: i % 2 === 0,
+      licenseNumber: `KA01${2020000 + i}`,
     });
     users.push(user);
   }
 
-  const createdVehicles = [];
+  return { users, created, admin, fleetManager };
+}
+
+async function ensureVehicles() {
+  const vehicles = [];
+  const created = [];
+
   for (let i = 0; i < VEHICLE_CATALOG.length; i++) {
     const v = VEHICLE_CATALOG[i];
-    const vehicle = await prisma.vehicle.create({
-      data: buildVehicleCreateData(v, i),
+    let vehicle = await prisma.vehicle.findFirst({
+      where: { name: v.name, brand: v.brand },
     });
-    createdVehicles.push(vehicle);
+    if (!vehicle) {
+      vehicle = await prisma.vehicle.create({
+        data: buildVehicleCreateData(v, i),
+      });
+      created.push(v.name);
+    }
+    vehicles.push(vehicle);
   }
 
-  for (const vehicle of createdVehicles) {
-    const reviewCount = 1 + Math.floor(Math.random() * 3);
-    for (let r = 0; r < reviewCount; r++) {
-      const user = users[Math.floor(Math.random() * users.length)];
-      await prisma.review.create({
-        data: {
-          userId: user.id,
-          vehicleId: vehicle.id,
-          rating: 3 + Math.floor(Math.random() * 3),
-          comment: 'Great ride with RentX!',
-        },
-      });
-    }
+  return { vehicles, created };
+}
+
+async function ensureReviews(vehicles, users) {
+  if (users.length === 0) return 0;
+  let created = 0;
+
+  for (let i = 0; i < vehicles.length; i++) {
+    const vehicle = vehicles[i];
+    const reviewCount = await prisma.review.count({ where: { vehicleId: vehicle.id } });
+    if (reviewCount > 0) continue;
+
+    const user = users[i % users.length];
+    await prisma.review.create({
+      data: {
+        userId: user.id,
+        vehicleId: vehicle.id,
+        rating: 3 + (i % 3),
+        comment: 'Great ride with RentX!',
+      },
+    });
+    created += 1;
   }
+
+  return created;
+}
+
+async function ensureChargingStations() {
+  let created = 0;
 
   for (const station of CHARGING_STATIONS) {
+    const existing = await prisma.chargingStation.findFirst({ where: { name: station.name } });
+    if (existing) continue;
+
     await prisma.chargingStation.create({
       data: {
         name: station.name,
@@ -110,9 +122,18 @@ async function main() {
         address: `${station.name}, Bengaluru, Karnataka`,
       },
     });
+    created += 1;
   }
 
-  const vehicles = await prisma.vehicle.findMany({ take: 5 });
+  return created;
+}
+
+async function ensureSampleBookings(users, vehicles) {
+  const existingBookings = await prisma.booking.count();
+  if (existingBookings > 0) return 0;
+  if (users.length < 3 || vehicles.length < 3) return 0;
+
+  let created = 0;
   for (let i = 0; i < 3; i++) {
     const start = new Date();
     start.setHours(start.getHours() + 2);
@@ -132,9 +153,26 @@ async function main() {
         status: 'CONFIRMED',
       },
     });
+    created += 1;
   }
 
-  console.log(`✅ Seed completed! ${createdVehicles.length} vehicles with reviews.`);
+  return created;
+}
+
+async function main() {
+  console.log('🌱 Seeding RentX AI database (idempotent: existing data is kept)...');
+
+  const { users, created: createdUsers } = await ensureUsers();
+  const { vehicles, created: createdVehicles } = await ensureVehicles();
+  const createdReviews = await ensureReviews(vehicles, users);
+  const createdStations = await ensureChargingStations();
+  const createdBookings = await ensureSampleBookings(users, vehicles);
+
+  console.log(
+    `✅ Seed complete. Created: ${createdUsers.length} users, ${createdVehicles.length} vehicles, ` +
+      `${createdReviews} reviews, ${createdStations} charging stations, ${createdBookings} bookings. ` +
+      'Existing records were not changed.'
+  );
   console.log('   Admin: admin@rentx.ai / password123');
   console.log('   Users: user1@rentx.ai - user10@rentx.ai / password123');
 }

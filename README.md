@@ -35,7 +35,7 @@ Production-grade full-stack smart vehicle rental platform with AI assistant, rea
 |-------|-------------|
 | Frontend | React, Vite, Tailwind CSS, Framer Motion, Leaflet, Recharts |
 | Backend | Node.js, Express, Prisma, Socket.io, node-cron |
-| Database | PostgreSQL |
+| Database | SQLite (Prisma) |
 | AI Service | Python, FastAPI, OpenAI GPT-4o, Gemini fallback |
 | Payments | Razorpay (test mode) |
 | Maps | Leaflet.js + Google Maps API |
@@ -49,6 +49,7 @@ rentx-ai/
 ├── server/          # Express API (port 5000)
 ├── ai-service/      # FastAPI AI microservice (port 8000)
 ├── docker-compose.yml
+├── docker-compose.dev.yml
 └── .env.example
 ```
 
@@ -58,7 +59,6 @@ rentx-ai/
 
 - Node.js 18+
 - Python 3.10+
-- PostgreSQL 15+
 - npm or yarn
 
 ### 1. Clone & Configure
@@ -74,9 +74,6 @@ Edit `.env` and `server/.env` with your database URL and API keys.
 ### 2. Database Setup
 
 ```bash
-# Start PostgreSQL (or use Docker)
-docker-compose up postgres -d
-
 cd server
 npm install
 npx prisma generate
@@ -113,8 +110,10 @@ Open **http://localhost:3000**
 ### Docker (All Services)
 
 ```bash
-docker-compose up --build
+docker compose up -d --build
 ```
+
+Use `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` for development with source bind mounts. The server stores its SQLite database in the named volume `server_data` at `/data/dev.db`.
 
 ## 🔑 Demo Credentials
 
