@@ -1,0 +1,118 @@
+# devflow-docker-publish
+name: DevFlow Docker Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_name:
+        description: 'Docker Hub image name (namespace/repository). Leave empty to use the repository name.'
+        required: false
+        default: ''
+        type: string
+      tag:
+        description: 'Image tag'
+        required: false
+        default: 'latest'
+        type: string
+      dockerfile:
+        description: 'Dockerfile path'
+        required: false
+        default: 'Dockerfile'
+        type: string
+      context:
+        description: 'Build context directory'
+        required: false
+        default: '.'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Build and publish Docker image
+    runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      INPUT_IMAGE_NAME: ${{ inputs.image_name }}
+      INPUT_TAG: ${{ inputs.tag }}
+      INPUT_DOCKERFILE: ${{ inputs.dockerfile }}
+      INPUT_CONTEXT: ${{ inputs.context }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Docker Hub credentials
+        run: |
+          if [ -z "${DOCKERHUB_USERNAME}" ] || [ -z "${DOCKERHUB_TOKEN}" ]; then
+            echo "::error::DOCKERHUB_USERNAME and DOCKERHUB_TOKEN repository secrets are required to publish to Docker Hub."
+            exit 1
+          fi
+
+      - name: Prepare publish settings
+        id: meta
+        run: |
+          REPO_SLUG=$(echo "${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME="${INPUT_IMAGE_NAME:-${DOCKERHUB_USERNAME}/${REPO_SLUG}}"
+          IMAGE_NAME=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')
+          TAG="${INPUT_TAG:-latest}"
+          DOCKERFILE="${INPUT_DOCKERFILE:-Dockerfile}"
+          CONTEXT="${INPUT_CONTEXT:-.}"
+          case "${IMAGE_NAME}" in
+            "${DOCKERHUB_USERNAME}"/*) ;;
+            *)
+              echo "::error::Image name ${IMAGE_NAME} must start with the Docker Hub user ${DOCKERHUB_USERNAME}."
+              exit 1
+              ;;
+          esac
+          if [ ! -f "${DOCKERFILE}" ]; then
+            echo "::error::No Dockerfile found at ${DOCKERFILE}. Add a Dockerfile before publishing."
+            exit 1
+          fi
+          echo "image_name=${IMAGE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "dockerfile=${DOCKERFILE}" >> "$GITHUB_OUTPUT"
+          echo "context=${CONTEXT}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ steps.meta.outputs.context }}
+          file: ${{ steps.meta.outputs.dockerfile }}
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_name }}:${{ steps.meta.outputs.tag }}
+            ${{ steps.meta.outputs.image_name }}:latest
+
+      - name: Write published image details
+        run: |
+          mkdir -p devflow-publish-info
+          {
+            echo "image=${{ steps.meta.outputs.image_name }}:${{ steps.meta.outputs.tag }}"
+            echo "image_name=${{ steps.meta.outputs.image_name }}"
+            echo "tag=${{ steps.meta.outputs.tag }}"
+            echo "digest=${{ steps.build.outputs.digest }}"
+            echo "image_id=${{ steps.build.outputs.imageid }}"
+            echo "registry=docker.io"
+            echo "pushed=true"
+            echo "built=true"
+          } > devflow-publish-info/image.txt
+          cat devflow-publish-info/image.txt
+
+      - name: Upload published image details
+        uses: actions/upload-artifact@v4
+        with:
+          name: devflow-publish-info
+          path: devflow-publish-info/image.txt
+          retention-days: 14
