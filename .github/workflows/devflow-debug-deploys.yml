@@ -1,0 +1,14 @@
+name: DevFlow List Render Deploys
+
+on:
+  workflow_dispatch:
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List deploys
+        env:
+          CRON_SECRET: ${{ secrets.DEVFLOW_CRON_SECRET }}
+        run: |
+          curl -sS -H "x-cron-secret: ${CRON_SECRET}" "https://devflow-black-tau.vercel.app/api/debug/render-deploys?limit=5"
