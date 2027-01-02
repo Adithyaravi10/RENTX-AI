@@ -1,0 +1,17 @@
+name: DevFlow Sync Target
+
+on:
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync target run
+        env:
+          CRON_SECRET: ${{ secrets.DEVFLOW_CRON_SECRET }}
+        run: |
+          set -e
+          curl -fsS -X POST \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            "https://devflow-black-tau.vercel.app/api/pipelines/sync?targetRunId=53340833752"
