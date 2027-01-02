@@ -1,0 +1,19 @@
+name: DevFlow Pipeline Sync
+
+on:
+  workflow_run:
+    workflows: ["DevFlow Docker Publish"]
+    types: [completed]
+  workflow_dispatch:
+
+jobs:
+  sync:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync DevFlow pipelines
+        env:
+          CRON_SECRET: ${{ secrets.DEVFLOW_CRON_SECRET }}
+        run: |
+          set -e
+          curl -fsS -X POST             -H "x-cron-secret: ${CRON_SECRET}"             https://devflow-black-tau.vercel.app/api/pipelines/sync
