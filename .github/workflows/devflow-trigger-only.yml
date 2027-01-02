@@ -1,0 +1,19 @@
+name: DevFlow Trigger Render Deploy Only
+
+on:
+  workflow_dispatch:
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger render deploy
+        env:
+          CRON_SECRET: ${{ secrets.DEVFLOW_CRON_SECRET }}
+        run: |
+          set -e
+          curl -sS -X POST \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{"imageUrl":"docker.io/adithyaravi10/rentx-ai:latest"}' \
+            "https://devflow-black-tau.vercel.app/api/debug/render-trigger"
