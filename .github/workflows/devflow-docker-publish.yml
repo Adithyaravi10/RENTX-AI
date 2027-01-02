@@ -22,7 +22,7 @@ on:
       context:
         description: 'Build context directory'
         required: false
-        default: '.'
+        default: ''
         type: string
 
 permissions:
@@ -58,7 +58,7 @@ jobs:
           IMAGE_NAME=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')
           TAG="${INPUT_TAG:-latest}"
           DOCKERFILE="${INPUT_DOCKERFILE:-Dockerfile}"
-          CONTEXT="${INPUT_CONTEXT:-.}"
+          CONTEXT="${INPUT_CONTEXT:-$(dirname "${DOCKERFILE}")}"
           case "${IMAGE_NAME}" in
             "${DOCKERHUB_USERNAME}"/*) ;;
             *)
