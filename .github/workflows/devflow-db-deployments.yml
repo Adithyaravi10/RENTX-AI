@@ -1,0 +1,14 @@
+name: DevFlow DB Deployments
+
+on:
+  workflow_dispatch:
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List DB deployments
+        env:
+          CRON_SECRET: ${{ secrets.DEVFLOW_CRON_SECRET }}
+        run: |
+          curl -sS -H "x-cron-secret: ${CRON_SECRET}" "https://devflow-black-tau.vercel.app/api/debug/db-deployments?repositoryId=1"
