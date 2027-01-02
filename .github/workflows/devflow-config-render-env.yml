@@ -1,0 +1,30 @@
+name: DevFlow Configure Render Env
+
+on:
+  workflow_dispatch:
+
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure Render environment
+        env:
+          CRON_SECRET: ${{ secrets.DEVFLOW_CRON_SECRET }}
+        run: |
+          set -e
+          BASE="https://devflow-black-tau.vercel.app/api/debug"
+          echo "=== existing keys ==="
+          curl -sS -H "x-cron-secret: ${CRON_SECRET}" "$BASE/render-env-vars"
+          echo ""
+          echo "=== set DATABASE_URL ==="
+          curl -sS -o /dev/null -w "%{http_code}\n" -X POST -H "x-cron-secret: ${CRON_SECRET}" -H "Content-Type: application/json" -d '{"key":"DATABASE_URL","value":"file:/app/dev.db"}' "$BASE/render-env-vars"
+          echo "=== set CLIENT_URL ==="
+          curl -sS -o /dev/null -w "%{http_code}\n" -X POST -H "x-cron-secret: ${CRON_SECRET}" -H "Content-Type: application/json" -d '{"key":"CLIENT_URL","value":"https://devflow-demo-ygna.onrender.com"}' "$BASE/render-env-vars"
+          echo "=== set NODE_ENV ==="
+          curl -sS -o /dev/null -w "%{http_code}\n" -X POST -H "x-cron-secret: ${CRON_SECRET}" -H "Content-Type: application/json" -d '{"key":"NODE_ENV","value":"production"}' "$BASE/render-env-vars"
+          echo "=== generate JWT_SECRET ==="
+          curl -sS -o /dev/null -w "%{http_code}\n" -X POST -H "x-cron-secret: ${CRON_SECRET}" -H "Content-Type: application/json" -d '{"key":"JWT_SECRET","generateValue":true}' "$BASE/render-env-vars"
+          echo "=== generate JWT_REFRESH_SECRET ==="
+          curl -sS -o /dev/null -w "%{http_code}\n" -X POST -H "x-cron-secret: ${CRON_SECRET}" -H "Content-Type: application/json" -d '{"key":"JWT_REFRESH_SECRET","generateValue":true}' "$BASE/render-env-vars"
+          echo "=== trigger deploy ==="
+          curl -sS -X POST -H "x-cron-secret: ${CRON_SECRET}" -H "Content-Type: application/json" -d '{"imageUrl":"docker.io/adithyaravi10/rentx-ai:latest"}' "$BASE/render-trigger"
